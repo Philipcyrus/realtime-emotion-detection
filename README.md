@@ -1,319 +1,425 @@
-# Emotion Detection App
+<div align="center">
 
-Real-time emotion detection built with Python, OpenCV, TensorFlow, and Keras.
+# 🎭 Real-Time Emotion Detection
 
-The project now covers the full portfolio loop:
+**Detect facial emotions live from your webcam — with a privacy-first design that never stores a single frame.**
 
-- Probe available webcams.
-- Check local environment health with `doctor`.
-- Generate a tiny demo dataset for pipeline validation.
-- Train a Keras emotion model from image folders.
-- Evaluate a saved model.
-- Predict emotion from a still image.
-- Run real-time webcam inference.
-- Export privacy-safe JSON and HTML session reports.
+A clean, modular, end-to-end computer-vision pipeline built on Python, OpenCV, TensorFlow, and Keras. Detect faces, classify emotions in real time, and export privacy-safe session reports — all from one CLI.
 
-The app does **not** store webcam frames by default. Reports contain metrics only.
+[![CI](https://github.com/Philipcyrus/realtime-emotion-detection/actions/workflows/ci.yml/badge.svg)](https://github.com/Philipcyrus/realtime-emotion-detection/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Code style: unittest](https://img.shields.io/badge/tests-unittest-brightgreen.svg)](tests/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#installation)
 
-Dataset source option: this project can import the FER2013-style Hugging Face dataset `AutumnQiu/fer2013` into the folder format used by the trainer.
+</div>
 
-## Project Structure
+---
+
+## 📖 Table of Contents
+
+- [Overview](#-overview)
+- [Why This Project](#-why-this-project)
+- [Features](#-features)
+- [Demo](#-demo)
+- [Architecture Overview](#-architecture-overview)
+- [Repository Structure](#-repository-structure)
+- [Installation](#-installation)
+- [Quick Start](#-quick-start)
+- [Usage](#-usage)
+- [Examples](#-examples)
+- [Configuration](#-configuration)
+- [Design Philosophy](#-design-philosophy)
+- [Performance Notes](#-performance-notes)
+- [FAQ](#-faq)
+- [Roadmap](#-roadmap)
+- [Contributing](#-contributing)
+- [License](#-license)
+- [Acknowledgements](#-acknowledgements)
+
+---
+
+## 🔍 Overview
+
+Real-Time Emotion Detection turns any webcam into a live facial-emotion classifier. It ships as a single command-line application that covers the full machine-learning loop:
+
+- **Probe** available webcams and **check** local environment health.
+- **Generate** a tiny synthetic dataset for pipeline validation, or **import** the FER2013 dataset from Hugging Face.
+- **Train** a Keras CNN, **evaluate** a saved model, and **predict** the emotion in a still image.
+- **Run** real-time webcam inference with on-frame overlays.
+- **Export** privacy-safe JSON and HTML session reports.
+
+The seven default emotion classes are: `angry`, `disgust`, `fear`, `happy`, `sad`, `surprise`, `neutral`.
+
+> **Privacy by design:** the application does **not** store webcam frames. Session reports contain aggregate metrics only (counts, timings, confidence, an emotion timeline) — never images.
+
+---
+
+## 💡 Why This Project
+
+Most emotion-detection demos are a single throwaway script: a model file, a webcam loop, and no way to reproduce, evaluate, or trust the result. This project is the opposite — a **small but complete, production-shaped** reference for how to structure a real-time CV application:
+
+- Every stage — data, training, evaluation, inference, reporting — is a separate, testable module.
+- The pipeline is **honest about model quality**: it reads model metadata and warns on-screen when a starter or low-accuracy model is loaded.
+- It degrades gracefully — with no trained model present, it falls back to a clearly-labelled heuristic classifier so the app still runs.
+- It treats **privacy as a feature**, not an afterthought.
+
+---
+
+## ✨ Features
+
+| | Feature | Description |
+|---|---|---|
+| 🎥 | **Real-time webcam inference** | Live face detection + emotion overlay with an on-screen FPS counter. |
+| 🧠 | **Trainable Keras CNN** | Augmented 4-block convolutional network (`augmented_cnn_v2`) with batch norm, dropout, and L2 regularization. |
+| 📊 | **Evaluation reports** | Evaluate any saved model against an image-folder dataset and export metrics to JSON. |
+| 🖼️ | **Still-image prediction** | Classify the emotion in a single photo, with optional full-image fallback. |
+| 📁 | **Dataset tooling** | Import FER2013 from Hugging Face or generate a tiny synthetic dataset for smoke tests. |
+| 📝 | **Privacy-safe session reports** | Export JSON + styled HTML summaries — metrics only, no frames. |
+| 🩺 | **Environment doctor** | One command reports Python, library versions, model status, and camera availability. |
+| 🔎 | **Camera probe** | Discover which webcam index actually works. |
+| 🪶 | **Graceful degradation** | Runs with a labelled heuristic classifier when no model is available. |
+| 🧪 | **Tested** | Unit tests across config, dataset, model, preprocessing, reporting, and data models. |
+
+---
+
+## 🎬 Demo
+
+<div align="center">
+
+<!-- Add a screenshot at docs/assets/screenshot.png and a recording at docs/assets/demo.gif, then uncomment: -->
+<!-- ![Live emotion detection demo](docs/assets/demo.gif) -->
+<!-- ![Session report screenshot](docs/assets/report.png) -->
+
+> 📸 **Screenshots & demo GIF coming soon.**
+> Drop a screenshot at `docs/assets/screenshot.png` and a screen recording at `docs/assets/demo.gif`, then uncomment the image tags above.
+
+</div>
+
+A run produces a live window with a green box around each detected face, an emotion label, a confidence score, the prediction source, and an FPS readout. When a report directory is supplied, it also writes a JSON + HTML summary like this:
+
+```
+reports/live-demo.json    # machine-readable metrics + emotion timeline
+reports/live-demo.html    # styled, shareable session summary
+```
+
+---
+
+## 🏗️ Architecture Overview
+
+The webcam runtime is a thin coordinator over small, single-responsibility modules:
+
+```mermaid
+flowchart LR
+    CAM[Webcam<br/>OpenCV VideoCapture] --> DET[HaarFaceDetector<br/>face_detection.py]
+    DET --> PRE[preprocess_face<br/>48x48 grayscale]
+    PRE --> CLF[EmotionClassifier<br/>Keras or Demo]
+    CLF --> DRAW[Overlay + FPS<br/>camera.py]
+    CLF --> TRK[SessionTracker<br/>session.py]
+    TRK --> REP[JSON + HTML report<br/>reporting.py]
+```
+
+**Flow:** capture a frame → detect faces (Haar cascade) → crop and preprocess each face to a `48×48×1` grayscale batch → classify → draw overlays → aggregate privacy-safe metrics → export reports on exit.
+
+A companion offline pipeline handles data and models:
+
+```mermaid
+flowchart LR
+    HF[Hugging Face<br/>AutumnQiu/fer2013] --> DL[download-fer2013]
+    DL --> IMG[Image folders<br/>train/ + validation/]
+    IMG --> TR[train<br/>augmented CNN]
+    TR --> MODEL[(emotion_model.keras<br/>+ metadata.json)]
+    MODEL --> EV[evaluate]
+    MODEL --> RUN[run / predict-image]
+```
+
+For a deeper walkthrough of modules, data flow, and design decisions, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+---
+
+## 📂 Repository Structure
 
 ```text
-src/emotion_detection/
-tests/
-scripts/
-docs/
-assets/models/
-reports/
-data/
+realtime-emotion-detection/
+├── src/emotion_detection/     # Application package
+│   ├── app.py                 # CLI entrypoint (argparse subcommands)
+│   ├── camera.py              # Webcam runtime & overlay drawing
+│   ├── face_detection.py      # OpenCV Haar-cascade face detector
+│   ├── preprocessing.py       # Face crop → model-ready batch
+│   ├── emotion_model.py       # Keras & heuristic classifiers + factory
+│   ├── training.py            # CNN architecture + training loop
+│   ├── evaluation.py          # Saved-model evaluation
+│   ├── inference.py           # Still-image prediction
+│   ├── dataset.py             # FER2013 import + synthetic demo data
+│   ├── reporting.py           # JSON + HTML session reports
+│   ├── session.py             # Privacy-safe metric aggregation
+│   ├── models.py              # Shared dataclasses (FaceBox, prediction)
+│   ├── config.py              # RuntimeConfig + default labels
+│   └── doctor.py              # Environment health checks
+├── tests/                     # unittest suite
+├── scripts/                   # Windows (.cmd) & Bash (.sh) helper wrappers
+├── docs/                      # Architecture, roadmap, FAQ
+├── assets/models/             # Trained model target (binaries git-ignored)
+├── pyproject.toml             # Packaging + dependencies
+└── requirements.txt           # Runtime dependencies
 ```
 
-## Setup
+> **Note:** `data/`, `reports/`, and trained model binaries (`assets/models/*.keras`) are intentionally **git-ignored** — they are large and reproducible. A fresh clone contains no model; see [Quick Start](#-quick-start) to generate or train one.
 
-Use these commands from Git Bash:
+---
+
+## 🚀 Installation
+
+**Requirements:** Python **3.11+** and a working webcam (for live detection).
 
 ```bash
-cd /e/work/Emotion_detection
+# 1. Clone
+git clone https://github.com/Philipcyrus/realtime-emotion-detection.git
+cd realtime-emotion-detection
+
+# 2. Create a virtual environment
 python -m venv .venv
-./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m pip install --no-build-isolation -e .
 ```
 
-## Activate The Virtual Environment
+Activate it for your shell:
 
-From Git Bash, source the helper script:
+| Shell / OS | Command |
+|---|---|
+| macOS / Linux | `source .venv/bin/activate` |
+| Windows (PowerShell) | `.venv\Scripts\Activate.ps1` |
+| Windows (Git Bash) | `source .venv/Scripts/activate` |
 
 ```bash
-source scripts/activate_env.sh
+# 3. Install dependencies and the package (editable)
+python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
-After that, you can use shorter commands:
+This exposes both an `emotion-detect` console command and the `python -m emotion_detection.app` module entrypoint. The examples below use `emotion-detect`; the two are interchangeable.
+
+---
+
+## ⚡ Quick Start
+
+### 1. Verify your environment
 
 ```bash
-python -m pip check
-python -m unittest discover -s tests
-python -m emotion_detection.app --help
+emotion-detect doctor
 ```
 
-To deactivate:
+Reports Python and library versions, model status, and which cameras are available.
+
+### 2. Find your camera
 
 ```bash
-deactivate_env
+emotion-detect probe-camera --max-index 3
 ```
 
-## Verify The Environment
+Use whichever index shows `"opened": true`.
+
+### 3. Run live detection
 
 ```bash
-./.venv/Scripts/python.exe -m pip check
-./.venv/Scripts/python.exe -m unittest discover -s tests
-./.venv/Scripts/python.exe -m emotion_detection.app --help
-./.venv/Scripts/python.exe -m emotion_detection.app doctor --model assets/models/emotion_model.keras
+emotion-detect run --camera-index 0
 ```
 
-Or run the bundled check script:
+Press **`q`** or **`Esc`** to quit.
+
+> With **no `--model`**, the app runs the built-in **demo classifier** — a deterministic heuristic that keeps the demo usable but is **not** a trained emotion model (it is clearly labelled on-screen). To get real predictions, train a model first ↓
+
+### 4. Train a real model (optional)
+
+The offline pipeline downloads FER2013 from Hugging Face, trains, and evaluates:
 
 ```bash
-bash scripts/check.sh
+# Import up to 4000 images per class
+emotion-detect download-fer2013 --output data/fer2013_images --max-per-class 4000
+
+# Train the augmented CNN
+emotion-detect train \
+  --train-dir data/fer2013_images/train \
+  --validation-dir data/fer2013_images/validation \
+  --model-out assets/models/emotion_model.keras \
+  --epochs 60 --batch-size 64
+
+# Run with the trained model + export a report
+emotion-detect run --model assets/models/emotion_model.keras --report-dir reports
 ```
 
-## Simple Commands
+---
 
-If your Git Bash says `bash: command not found`, use the `.cmd` wrappers. They work from Git Bash and do not need Unix tools:
+## 🛠️ Usage
+
+The CLI is organized into subcommands. Run any with `--help` for full options.
 
 ```bash
-./scripts/download_data.cmd
-./scripts/train_model.cmd
-./scripts/evaluate_model.cmd
-./scripts/run_app.cmd
+emotion-detect <command> [options]
 ```
 
-To rebuild a better model in one command:
+| Command | Purpose |
+|---|---|
+| `run` | Start real-time webcam emotion detection (also the default with no subcommand). |
+| `doctor` | Check imports, model presence, and camera availability. |
+| `probe-camera` | Probe webcam indexes to find a working one. |
+| `download-fer2013` | Download FER2013 from Hugging Face into image-folder format. |
+| `make-demo-data` | Create a tiny synthetic dataset for pipeline validation. |
+| `train` | Train a Keras emotion model from image folders. |
+| `evaluate` | Evaluate a saved model against a dataset. |
+| `predict-image` | Predict the emotion for a single still image. |
+
+### Key `run` options
+
+| Flag | Default | Description |
+|---|---|---|
+| `--camera-index` | `0` | OpenCV webcam index. |
+| `--model` | _(none → demo)_ | Path to a Keras `.keras` model. |
+| `--labels` | 7 defaults | Comma-separated label order matching model output. |
+| `--width` / `--height` | `1280` / `720` | Requested capture resolution. |
+| `--report-dir` | _(none)_ | Directory to write JSON + HTML reports. |
+| `--session-name` | timestamp | Name used for report files. |
+| `--headless` | off | Run without a window (**requires `--max-frames`**). |
+| `--max-frames` | _(none)_ | Stop after N frames — useful for smoke tests / CI. |
+
+---
+
+## 📎 Examples
+
+**Live detection with a report:**
 
 ```bash
-./scripts/build_better_model.cmd
-```
-
-Optional quick versions:
-
-```bash
-./scripts/download_data.cmd 100
-./scripts/train_model.cmd 5
-./scripts/run_app.cmd 0
-```
-
-If your Git Bash is healthy, these `.sh` wrappers also work:
-
-```bash
-bash scripts/download_data.sh
-bash scripts/train_model.sh
-bash scripts/evaluate_model.sh
-bash scripts/run_app.sh
-```
-
-Optional quick versions:
-
-```bash
-bash scripts/download_data.sh 100
-bash scripts/train_model.sh 5
-bash scripts/run_app.sh 0
-```
-
-Arguments:
-
-- `build_better_model.cmd 4000 60 64` downloads more data, trains, and evaluates.
-- `download_data.cmd 4000` downloads up to 4000 images per emotion class.
-- `train_model.cmd 60 64` trains for up to 60 epochs with batch size 64 and early stopping.
-- `run_app.cmd 0` opens camera index 0.
-
-If your current model is around 48% validation accuracy, rebuild it with:
-
-```bash
-./scripts/build_better_model.cmd 4000 60 64
-```
-
-## Probe Your Camera
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app probe-camera --max-index 3
-```
-
-Use whichever index shows `"opened": true`. In your latest probe output, that was camera index `0`.
-
-## Run Webcam Detection
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app run \
+emotion-detect run \
   --camera-index 0 \
   --model assets/models/emotion_model.keras \
   --report-dir reports \
   --session-name live-demo
 ```
 
-Press `q` or `Esc` to exit.
-
-The repository includes a generated starter model at `assets/models/emotion_model.keras` after the setup workflow has been run. It proves the application path works, but it is not a high-accuracy model.
-
-## Why The Expression May Be Wrong
-
-If the app shows your face but the emotion label is incorrect, the camera path is working. The problem is model quality.
-
-The included `assets/models/emotion_model.keras` is a generated starter model trained on synthetic images, not a real facial-expression dataset. It exists so the complete application can run immediately. For meaningful predictions, train the model with real labeled face images.
-
-Use the live app to verify:
+**Headless smoke run (no window, 3 frames):**
 
 ```bash
-bash scripts/run_live.sh 0
+emotion-detect run \
+  --model assets/models/emotion_model.keras \
+  --headless --max-frames 3 \
+  --report-dir reports --session-name smoke-webcam
 ```
 
-Then replace the starter model by training on a real FER-style dataset:
+**End-to-end smoke pipeline (no real dataset needed):**
 
 ```bash
-./scripts/build_better_model.cmd 4000 60 64
-```
+# Generate tiny synthetic data
+emotion-detect make-demo-data --output data/smoke_emotions --labels happy,neutral --samples-per-label 3
 
-Or use the live helper script:
-
-```bash
-bash scripts/run_live.sh 0
-```
-
-## End-To-End Smoke Workflow
-
-This proves the complete data -> train -> evaluate -> webcam report pipeline with a tiny generated dataset.
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app make-demo-data \
-  --output data/smoke_emotions \
-  --labels happy,neutral \
-  --samples-per-label 3
-```
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app train \
+# Train a 1-epoch validation model
+emotion-detect train \
   --train-dir data/smoke_emotions/train \
   --validation-dir data/smoke_emotions/validation \
   --model-out assets/models/smoke_emotion_model.keras \
   --metadata-out assets/models/smoke_emotion_model.metadata.json \
-  --labels happy,neutral \
-  --epochs 1 \
-  --batch-size 2
-```
+  --labels happy,neutral --epochs 1 --batch-size 2
 
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app evaluate \
+# Evaluate it
+emotion-detect evaluate \
   --model assets/models/smoke_emotion_model.keras \
   --data-dir data/smoke_emotions/validation \
   --metadata assets/models/smoke_emotion_model.metadata.json \
-  --output reports/smoke_evaluation.json \
-  --batch-size 2
+  --output reports/smoke_evaluation.json --batch-size 2
 ```
 
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app \
-  --camera-index 0 \
-  --model assets/models/smoke_emotion_model.keras \
-  --labels happy,neutral \
-  --headless \
-  --max-frames 3 \
-  --report-dir reports \
-  --session-name smoke-webcam
-```
-
-The smoke model is only for pipeline validation. For real emotion accuracy, train with a real facial-expression dataset such as FER-style image folders.
-
-You can run the same smoke workflow with:
+**Predict a still image:**
 
 ```bash
-bash scripts/smoke_pipeline.sh 0
-```
-
-This smoke workflow intentionally uses `--headless`, so it will not open a camera window. It only verifies the pipeline and writes `reports/smoke-webcam.json` plus `reports/smoke-webcam.html`.
-
-## Predict A Still Image
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app predict-image \
-  --image data/starter_emotions/validation/happy/happy_000.png \
+emotion-detect predict-image \
+  --image path/to/face.png \
   --model assets/models/emotion_model.keras
 ```
 
-## Train With A Real Dataset
+> **Windows / Bash helper scripts:** the `scripts/` folder contains `.cmd` (Windows) and `.sh` (Bash) wrappers — e.g. `scripts/train_model.cmd 60 64`, `bash scripts/smoke_pipeline.sh 0` — that call these same commands with sensible defaults.
 
-You can download FER2013-style facial expression data directly from Hugging Face:
+---
+
+## ⚙️ Configuration
+
+Runtime behavior is controlled entirely through CLI flags (mapped to an immutable `RuntimeConfig`). Notable rules:
+
+- **Labels** default to the seven FER classes. When a model has a sibling `*.metadata.json` with a `labels` array, that order is used automatically — so trained models carry their own label mapping.
+- **Headless mode** requires `--max-frames` (so a windowless run always terminates).
+- **Camera fallback:** if the requested index is unavailable, `run` automatically tries indexes `0–3` before giving up.
+- **Model warnings:** metadata fields (`note`, low `val_accuracy`, `starter_emotions` training data) trigger an on-screen "labels not reliable" warning.
+
+Preprocessing is fixed to a `48×48` grayscale batch (`(1, 48, 48, 1)`); pixel rescaling (`1/255`) is handled inside the model graph, so the training and inference paths stay consistent.
+
+---
+
+## 🎯 Design Philosophy
+
+- **Small modules, single responsibilities.** The webcam loop coordinates; it doesn't do detection, classification, or reporting itself.
+- **Deferred heavy imports.** `cv2` and `tensorflow` are imported inside functions, so `--help` and unit tests stay fast and light.
+- **Honesty over hype.** The app surfaces model quality instead of hiding it, and the demo classifier is always labelled as heuristic.
+- **Privacy first.** No frame ever leaves memory or hits disk; reports are metrics-only.
+- **Reproducible, not magical.** Data and models are regenerable from documented commands rather than committed binaries.
+
+---
+
+## 📈 Performance Notes
+
+- **Face detection** uses OpenCV's bundled Haar frontal-face cascade — CPU-only, no GPU required, fast enough for real-time on typical laptops. It favors frontal faces and good lighting.
+- **Inference** runs on CPU by default; a supported GPU/TensorFlow build accelerates training substantially but is not required to run.
+- **Model accuracy:** the `augmented_cnn_v2` architecture reaches roughly **55–56% validation accuracy** on 7-class FER2013 (~32k images). That is a solid baseline for this notoriously noisy dataset — FER2013 human accuracy is around 65% — but it is **not** a production-grade emotion recognizer. Expect reasonable but imperfect webcam labels.
+- **FPS** is displayed live and recorded in session reports; it depends on resolution, CPU, and the number of faces per frame.
+
+---
+
+## ❓ FAQ
+
+<details>
+<summary><strong>The app shows my face but the emotion label is wrong. Is it broken?</strong></summary>
+
+No — that means the camera and detection paths work. Emotion accuracy is a **model-quality** matter. If you're on the demo classifier or a low-accuracy model, train on real FER2013 data (see [Quick Start](#-quick-start)).
+</details>
+
+<details>
+<summary><strong>Why is there no model file after cloning?</strong></summary>
+
+Model binaries are git-ignored (they're large and reproducible). Train one, or the app falls back to the labelled demo classifier.
+</details>
+
+<details>
+<summary><strong>Does it upload or store my webcam video?</strong></summary>
+
+No. Frames stay in memory and are never written to disk. Reports contain only aggregate metrics.
+</details>
+
+More questions are answered in **[docs/FAQ.md](docs/FAQ.md)**.
+
+---
+
+## 🗺️ Roadmap
+
+Planned directions include DNN-based face detection, additional dataset importers, and packaging improvements. See **[docs/ROADMAP.md](docs/ROADMAP.md)** for current / near-term / future / out-of-scope items.
+
+---
+
+## 🤝 Contributing
+
+Contributions are welcome! Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** for setup, tests, coding conventions, and the PR/issue workflow. By participating you agree to our [Code of Conduct](CODE_OF_CONDUCT.md).
+
+Run the test suite before opening a PR:
 
 ```bash
-./scripts/download_data.cmd 4000
+python -m unittest discover -s tests
 ```
 
-For a tiny command check only:
+---
 
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app download-fer2013 \
-  --output data/fer2013_sample \
-  --max-per-class 2
-```
+## 📄 License
 
-The importer writes this structure:
+Released under the **MIT License**. See [LICENSE](LICENSE).
 
-Expected folder format:
+---
 
-```text
-data/fer2013_images/
-  train/
-    angry/
-    disgust/
-    fear/
-    happy/
-    sad/
-    surprise/
-    neutral/
-  validation/
-    angry/
-    disgust/
-    fear/
-    happy/
-    sad/
-    surprise/
-    neutral/
-```
+## 🙏 Acknowledgements
 
-Train:
-
-```bash
-./scripts/train_model.cmd 60 64
-```
-
-Evaluate:
-
-```bash
-./scripts/evaluate_model.cmd
-```
-
-Run with the trained model:
-
-```bash
-./scripts/run_app.cmd 0
-```
-
-If Hugging Face rate-limits or times out, rerun the `download-fer2013` command. It writes image files locally, so already downloaded files remain on disk.
-
-## Commands
-
-```bash
-./.venv/Scripts/python.exe -m emotion_detection.app probe-camera --max-index 3
-./.venv/Scripts/python.exe -m emotion_detection.app doctor --model assets/models/emotion_model.keras
-./.venv/Scripts/python.exe -m emotion_detection.app download-fer2013 --output data/fer2013_sample --max-per-class 2
-./.venv/Scripts/python.exe -m emotion_detection.app make-demo-data --output data/smoke_emotions
-./.venv/Scripts/python.exe -m emotion_detection.app train --help
-./.venv/Scripts/python.exe -m emotion_detection.app evaluate --help
-./.venv/Scripts/python.exe -m emotion_detection.app predict-image --help
-./.venv/Scripts/python.exe -m emotion_detection.app run --camera-index 0 --model assets/models/emotion_model.keras
-```
-
-## Project Notes
-
-The larger InterviewIQ idea can use this project as its webcam emotion-analysis subsystem.
-
-See `docs/PORTFOLIO.md` for a concise demo narrative and honest model-positioning notes.
-See `CHANGELOG.md` for release notes and future project updates.
+- [**OpenCV**](https://opencv.org/) — face detection and image processing.
+- [**TensorFlow / Keras**](https://www.tensorflow.org/) — model training and inference.
+- The **FER2013** dataset, via the Hugging Face [`AutumnQiu/fer2013`](https://huggingface.co/datasets/AutumnQiu/fer2013) mirror and [🤗 Datasets](https://github.com/huggingface/datasets).
+- [**NumPy**](https://numpy.org/) and [**Pillow**](https://python-pillow.org/) — array and image handling.

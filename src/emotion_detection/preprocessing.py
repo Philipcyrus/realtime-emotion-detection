@@ -8,7 +8,7 @@ import numpy as np
 
 
 def preprocess_face(face_bgr: Any, target_size: tuple[int, int] = (48, 48)) -> np.ndarray:
-    """Convert a BGR face crop into a normalized grayscale model batch."""
+    """Convert a BGR face crop into a grayscale model batch."""
 
     import cv2
 
@@ -17,5 +17,5 @@ def preprocess_face(face_bgr: Any, target_size: tuple[int, int] = (48, 48)) -> n
 
     gray = cv2.cvtColor(face_bgr, cv2.COLOR_BGR2GRAY)
     resized = cv2.resize(gray, target_size, interpolation=cv2.INTER_AREA)
-    normalized = resized.astype("float32") / 255.0
-    return np.expand_dims(normalized, axis=(0, -1))
+    batch = resized.astype("float32")
+    return np.expand_dims(batch, axis=(0, -1))

@@ -5,9 +5,37 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "emotion-detection"
 version = "0.1.0"
-description = "Real-time webcam emotion detection using Python, OpenCV, TensorFlow, and Keras."
+description = "Real-time, privacy-first webcam emotion detection using Python, OpenCV, TensorFlow, and Keras."
 readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Philipcyrus" }]
+keywords = [
+  "emotion-detection",
+  "facial-expression-recognition",
+  "computer-vision",
+  "opencv",
+  "tensorflow",
+  "keras",
+  "deep-learning",
+  "webcam",
+  "fer2013",
+  "real-time",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Scientific/Engineering :: Artificial Intelligence",
+  "Topic :: Scientific/Engineering :: Image Recognition",
+  "Topic :: Multimedia :: Video :: Capture",
+]
 dependencies = [
   "numpy>=1.26",
   "opencv-python>=4.9",
@@ -15,6 +43,18 @@ dependencies = [
   "datasets>=3.0",
   "pillow>=10.0",
 ]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Philipcyrus/realtime-emotion-detection"
+Repository = "https://github.com/Philipcyrus/realtime-emotion-detection"
+Documentation = "https://github.com/Philipcyrus/realtime-emotion-detection/blob/main/docs/ARCHITECTURE.md"
+Issues = "https://github.com/Philipcyrus/realtime-emotion-detection/issues"
+Changelog = "https://github.com/Philipcyrus/realtime-emotion-detection/blob/main/CHANGELOG.md"
 
 [project.scripts]
 emotion-detect = "emotion_detection.app:main"

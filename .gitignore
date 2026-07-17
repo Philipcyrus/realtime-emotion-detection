@@ -1,18 +1,43 @@
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
 .venv/
+venv/
+env/
 __pycache__/
 *.py[cod]
 *.pyc.*
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Test / type / lint caches
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
+.coverage.*
 htmlcov/
+.tox/
+
+# ---------------------------------------------------------------------------
+# Secrets & environment
+# ---------------------------------------------------------------------------
 .env
 .env.*
+*.pem
+*.key
+*.p12
+*.pfx
+credentials.json
+secrets.*
 *.log
 *.tmp
 
-# Local editor and assistant/tool metadata
+# ---------------------------------------------------------------------------
+# Local editor, OS, and assistant/tool metadata
+# ---------------------------------------------------------------------------
 .vscode/
 .idea/
 *.code-workspace
@@ -23,17 +48,26 @@ htmlcov/
 .continue/
 .aider*
 .windsurf/
+.DS_Store
+Thumbs.db
+desktop.ini
 
-# Local planning/process artifacts
+# ---------------------------------------------------------------------------
+# Local planning / process artifacts
+# ---------------------------------------------------------------------------
 .specify/
 specs/
 
 # Local scratch files
 test.md
 
+# ---------------------------------------------------------------------------
+# Generated data, reports, recordings, and trained model binaries
+# (kept out of git — large and reproducible; see docs for how to regenerate)
+# ---------------------------------------------------------------------------
+data/
 reports/
 recordings/
-data/
 assets/models/*.h5
 assets/models/*.keras
 assets/models/*.metadata.json
